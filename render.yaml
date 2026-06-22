@@ -1,0 +1,18 @@
+# Render Blueprint for the backend API.
+# In the Render dashboard, add the secret env vars (DB_URL, CLERK_*, CLOUDINARY_*,
+# STRIPE_*, ANTHROPIC_API_KEY, GEMINI_API_KEY, VERTEX_PROJECT_ID, VERTEX_LOCATION,
+# GOOGLE_CREDENTIALS_JSON). They are intentionally NOT in this file.
+services:
+  - type: web
+    name: gemstore-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: VTON_PROVIDER
+        value: nano-banana
+      - key: VERTEX_LOCATION
+        value: global

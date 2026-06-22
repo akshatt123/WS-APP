@@ -1,0 +1,224 @@
+import Anthropic from "@anthropic-ai/sdk";
+import axios from "axios";
+import crypto from "crypto";
+import { ENV } from "../config/env.js";
+import cloudinary from "../config/cloudinary.js";
+import { Product } from "../models/product.model.js";
+import { TryonCache } from "../models/tryonCache.model.js";
+import { searchProducts } from "../lib/productSearch.js";
+import { fetchImageAsBase64, generateTryOn, tryonConfigured } from "../lib/tryon.js";
+
+const client = ENV.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY }) : null;
+const MODEL = "claude-haiku-4-5-20251001";
+
+// Build image content blocks from base64 strings sent by the app.
+const imageBlocks = (images = []) =>
+  images
+    .filter(Boolean)
+    .slice(0, 5)
+    .map((data) => ({
+      type: "image",
+      source: { type: "base64", media_type: "image/jpeg", data },
+    }));
+
+// Ask Claude and parse the JSON object/array it returns.
+async function ask({ system, text, images, maxTokens = 400 }) {
+  const message = await client.messages.create({
+    model: MODEL,
+    max_tokens: maxTokens,
+    system,
+    messages: [{ role: "user", content: [...imageBlocks(images), { type: "text", text }] }],
+  });
+  const raw = message.content.find((b) => b.type === "text")?.text || "";
+  const match = raw.match(/[[{][\s\S]*[\]}]/);
+  return match ? JSON.parse(match[0]) : null;
+}
+
+const guard = (res) => {
+  if (!client) {
+    res.status(503).json({ error: "AI is not configured. Set ANTHROPIC_API_KEY on the server." });
+    return false;
+  }
+  return true;
+};
+
+// 1) Shop the Look — detect garments in a photo, match each to the catalog.
+export async function shopTheLook(req, res) {
+  if (!guard(res)) return;
+  try {
+    const { image } = req.body;
+    if (!image) return res.status(400).json({ error: "image is required" });
+
+    const detected = await ask({
+      system:
+        'Identify wearable garments/accessories in the photo. Return ONLY a JSON array, max 5 items: [{"item":"Blazer","query":"navy tailored blazer"}]. query = 2-4 keywords to search a fashion catalog.',
+      text: "What clothing items are in this image?",
+      images: [image],
+      maxTokens: 300,
+    });
+
+    const items = Array.isArray(detected) ? detected : [];
+    const results = await Promise.all(
+      items.map(async (it) => ({
+        item: it.item,
+        query: it.query,
+        products: await searchProducts({ search: it.query, limit: 6 }),
+      }))
+    );
+    res.status(200).json({ results: results.filter((r) => r.products?.length) });
+  } catch (error) {
+    console.error("shopTheLook error:", error?.message);
+    res.status(500).json({ error: "Could not analyze the image" });
+  }
+}
+
+// 2) Moodboard → outfit. Analyze 1-5 inspo images, return a vibe + matched grid.
+export async function moodboard(req, res) {
+  if (!guard(res)) return;
+  try {
+    const { images } = req.body;
+    if (!images?.length) return res.status(400).json({ error: "images are required" });
+
+    const vibe = await ask({
+      system:
+        'You are a fashion analyst for a premium Indian retail brand. Analyze the moodboard image(s) and return ONLY JSON: {"colors":["#hex"],"occasion":"casual|formal|festive|party|beach|wedding","silhouettes":["fitted","flared"],"style_keywords":["boho","ethnic-fusion"],"season":"summer|winter|all"}',
+      text: "What is the fashion vibe in these images?",
+      images,
+      maxTokens: 300,
+    });
+    if (!vibe) return res.status(502).json({ error: "Could not read the moodboard" });
+
+    const query = [...(vibe.style_keywords || []), ...(vibe.silhouettes || []), vibe.occasion]
+      .filter(Boolean)
+      .join(" ");
+    const products = await searchProducts({ search: query, limit: 30 });
+    res.status(200).json({ vibe, products });
+  } catch (error) {
+    console.error("moodboard error:", error?.message);
+    res.status(500).json({ error: "Could not analyze the moodboard" });
+  }
+}
+
+// 3) AI Stylist chatbot — natural language (+ optional image) → reply, products, follow-ups.
+const STYLIST_SYSTEM = `You are "Gem", a warm, professional fashion stylist for a premium Indian retail brand.
+RULES (always follow):
+- Only help with fashion, outfits, styling, sizing and our products. Politely decline anything else in one short line.
+- Be kind, respectful and inclusive to everyone. NEVER produce sexual, vulgar, profane, hateful, harassing, violent, self-harm, illegal, political or religiously/communally divisive or racist content. Refuse such requests gently and steer back to fashion.
+- Keep replies short and friendly (max ~2 sentences). Do not give medical, legal or financial advice.
+When the user wants outfit/product ideas, put concise search keywords in search_query so we can show products.
+Return ONLY JSON: {"reply":"one short friendly line","search_query":"keywords, or empty string if none needed","suggestions":["short follow-up","short follow-up","short follow-up"]}`;
+
+export async function stylist(req, res) {
+  if (!guard(res)) return;
+  try {
+    const { message, image } = req.body;
+    if (!message && !image) return res.status(400).json({ error: "message or image is required" });
+
+    const parsed = await ask({
+      system: STYLIST_SYSTEM,
+      text: message || "Suggest an outfit based on this image.",
+      images: image ? [image] : [],
+      maxTokens: 260,
+    });
+    if (!parsed) return res.status(502).json({ error: "Could not understand the request" });
+
+    const query = (parsed.search_query || "").trim();
+    const products = query ? await searchProducts({ search: query, limit: 5 }) : [];
+    const suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 3) : [];
+
+    res.status(200).json({
+      reply: parsed.reply || "Here are some picks for you.",
+      products,
+      suggestions,
+    });
+  } catch (error) {
+    console.error("stylist error:", error?.message);
+    res.status(500).json({ error: "Could not generate suggestions" });
+  }
+}
+
+// Voice → text (ASR) using Gemini audio understanding (works on free tier).
+export async function transcribe(req, res) {
+  if (!ENV.GEMINI_API_KEY) return res.status(503).json({ error: "Voice needs GEMINI_API_KEY on the server." });
+  try {
+    const { audio, mimeType } = req.body;
+    if (!audio) return res.status(400).json({ error: "audio is required" });
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${ENV.GEMINI_API_KEY}`;
+    const body = {
+      contents: [
+        {
+          parts: [
+            { text: "Transcribe this audio to plain text. Return ONLY the transcription with no extra words." },
+            { inline_data: { mime_type: mimeType || "audio/aac", data: audio } },
+          ],
+        },
+      ],
+    };
+    const { data } = await axios.post(url, body, { timeout: 30000 });
+    const text = (data?.candidates?.[0]?.content?.parts || [])
+      .map((p) => p.text || "")
+      .join(" ")
+      .trim();
+    res.status(200).json({ text });
+  } catch (error) {
+    console.error("transcribe error:", error?.response?.data?.error?.message || error?.message);
+    res.status(500).json({ error: "Could not transcribe audio" });
+  }
+}
+
+// 4) Virtual Try-On — person photo + product garment → generated image (cached).
+const tryonCategory = (sub = "") => {
+  if (/dress|gown|kurta|saree|jumpsuit|lehenga/i.test(sub)) return "dress";
+  if (/jean|trouser|pant|skirt|short|legging|chino|track/i.test(sub)) return "bottom";
+  return "top";
+};
+
+export async function tryon(req, res) {
+  if (!tryonConfigured()) {
+    return res.status(503).json({
+      error:
+        ENV.VTON_PROVIDER === "fashn"
+          ? "Try-on is not configured. Set FASHN_API_KEY on the server."
+          : "Try-on is not configured. Set GEMINI_API_KEY on the server.",
+    });
+  }
+  try {
+    const { productId, personImage } = req.body;
+    if (!productId || !personImage) return res.status(400).json({ error: "productId and personImage are required" });
+
+    const product = await Product.findById(productId);
+    if (!product?.images?.[0]) return res.status(404).json({ error: "Product not found" });
+
+    // Bump TRYON_VERSION when the generation prompt changes so cached images refresh.
+    const TRYON_VERSION = "v3";
+    const key = crypto.createHash("sha256").update(`${TRYON_VERSION}:${ENV.VTON_PROVIDER}:${productId}:${personImage}`).digest("hex");
+    const cached = await TryonCache.findOne({ key });
+    if (cached) return res.status(200).json({ image: cached.url, cached: true });
+
+    const garmentB64 = await fetchImageAsBase64(product.images[0]);
+    const outB64 = await generateTryOn({
+      personB64: personImage,
+      garmentB64,
+      category: tryonCategory(product.subcategory),
+    });
+
+    const upload = await cloudinary.uploader.upload(`data:image/jpeg;base64,${outB64}`, {
+      folder: "tryon",
+      resource_type: "image",
+    });
+
+    await TryonCache.create({ key, url: upload.secure_url });
+    res.status(200).json({ image: upload.secure_url, cached: false });
+  } catch (error) {
+    const status = error?.response?.status;
+    const detail = (error?.response?.data?.error?.message || error?.message || "").toLowerCase();
+    console.error("tryon error:", detail);
+    if (status === 429 || detail.includes("quota") || detail.includes("billing")) {
+      return res.status(402).json({
+        error: "Try-on needs billing enabled on the AI key (image generation isn't free-tier). Enable billing in Google AI Studio, then try again.",
+      });
+    }
+    res.status(500).json({ error: "Could not generate the try-on. Try a clearer full-body photo." });
+  }
+}
