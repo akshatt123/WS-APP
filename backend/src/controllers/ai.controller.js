@@ -5,42 +5,53 @@ import cloudinary from "../config/cloudinary.js";
 import { Product } from "../models/product.model.js";
 import { TryonCache } from "../models/tryonCache.model.js";
 import { searchProducts } from "../lib/productSearch.js";
-import { fetchImageAsBase64, generateTryOn, tryonConfigured } from "../lib/tryon.js";
+import { fetchImageAsBase64, generateTryOn, getAccessToken, tryonConfigured, useVertex } from "../lib/tryon.js";
 
-// All text/vision AI runs on Gemini (same key as try-on), so only one Google
-// credential is needed. Override the model via GEMINI_TEXT_MODEL if desired.
+// Text/vision AI runs on Gemini. Prefer Vertex AI (billed project, high quota)
+// when a service account is configured; fall back to the AI-Studio key.
 const GEMINI_TEXT_MODEL = ENV.GEMINI_TEXT_MODEL || "gemini-2.5-flash";
 
-// Build Gemini inline-image parts from base64 strings sent by the app.
+const aiReady = () => useVertex() || !!ENV.GEMINI_API_KEY;
+
+// Build inline-image parts (camelCase works for both Vertex and AI Studio).
 const imageParts = (images = []) =>
   images
     .filter(Boolean)
     .slice(0, 5)
-    .map((data) => ({ inline_data: { mime_type: "image/jpeg", data } }));
+    .map((data) => ({ inlineData: { mimeType: "image/jpeg", data } }));
 
-// Ask Gemini (forcing JSON output) and parse the object/array it returns.
+// Low-level call — routes to Vertex (Bearer token) or AI Studio (?key=).
+async function callGemini({ system, parts, maxTokens = 400, json = true }) {
+  const generationConfig = { maxOutputTokens: maxTokens, temperature: 0.7, thinkingConfig: { thinkingBudget: 0 } };
+  if (json) generationConfig.responseMimeType = "application/json";
+  const body = { contents: [{ role: "user", parts }], generationConfig };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+
+  let url;
+  const headers = { "Content-Type": "application/json" };
+  if (useVertex()) {
+    const token = await getAccessToken();
+    const loc = ENV.VERTEX_LOCATION;
+    const host = loc === "global" ? "aiplatform.googleapis.com" : `${loc}-aiplatform.googleapis.com`;
+    url = `https://${host}/v1/projects/${ENV.VERTEX_PROJECT_ID}/locations/${loc}/publishers/google/models/${GEMINI_TEXT_MODEL}:generateContent`;
+    headers.Authorization = `Bearer ${token}`;
+  } else {
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${ENV.GEMINI_API_KEY}`;
+  }
+  const { data } = await axios.post(url, body, { headers, timeout: 60000 });
+  return (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+}
+
+// Ask Gemini (forcing JSON) and parse the object/array it returns.
 async function ask({ system, text, images, maxTokens = 400 }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${ENV.GEMINI_API_KEY}`;
-  const body = {
-    system_instruction: { parts: [{ text: system }] },
-    contents: [{ role: "user", parts: [...imageParts(images), { text }] }],
-    generationConfig: {
-      responseMimeType: "application/json",
-      maxOutputTokens: maxTokens,
-      temperature: 0.7,
-      // Disable "thinking" so it doesn't consume the output budget and truncate the JSON.
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  };
-  const { data } = await axios.post(url, body, { timeout: 60000 });
-  const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+  const raw = await callGemini({ system, parts: [...imageParts(images), { text }], maxTokens, json: true });
   const match = raw.match(/[[{][\s\S]*[\]}]/);
   return match ? JSON.parse(match[0]) : null;
 }
 
 const guard = (res) => {
-  if (!ENV.GEMINI_API_KEY) {
-    res.status(503).json({ error: "AI is not configured. Set GEMINI_API_KEY on the server." });
+  if (!aiReady()) {
+    res.status(503).json({ error: "AI is not configured. Set GEMINI_API_KEY or Vertex credentials." });
     return false;
   }
   return true;
@@ -164,29 +175,23 @@ export async function stylist(req, res) {
   }
 }
 
-// Voice → text (ASR) using Gemini audio understanding (works on free tier).
+// Voice → text (ASR) via Gemini audio understanding (Vertex or AI Studio).
 export async function transcribe(req, res) {
-  if (!ENV.GEMINI_API_KEY) return res.status(503).json({ error: "Voice needs GEMINI_API_KEY on the server." });
+  if (!aiReady()) return res.status(503).json({ error: "Voice needs Gemini/Vertex configured on the server." });
   try {
     const { audio, mimeType } = req.body;
     if (!audio) return res.status(400).json({ error: "audio is required" });
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${ENV.GEMINI_API_KEY}`;
-    const body = {
-      contents: [
-        {
-          parts: [
-            { text: "Transcribe this audio to plain text. Return ONLY the transcription with no extra words." },
-            { inline_data: { mime_type: mimeType || "audio/aac", data: audio } },
-          ],
-        },
-      ],
-    };
-    const { data } = await axios.post(url, body, { timeout: 30000 });
-    const text = (data?.candidates?.[0]?.content?.parts || [])
-      .map((p) => p.text || "")
-      .join(" ")
-      .trim();
+    const text = (
+      await callGemini({
+        parts: [
+          { text: "Transcribe this audio to plain text. Return ONLY the transcription with no extra words." },
+          { inlineData: { mimeType: mimeType || "audio/aac", data: audio } },
+        ],
+        maxTokens: 200,
+        json: false,
+      })
+    ).trim();
     res.status(200).json({ text });
   } catch (error) {
     console.error("transcribe error:", error?.response?.data?.error?.message || error?.message);

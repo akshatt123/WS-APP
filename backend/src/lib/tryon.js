@@ -3,13 +3,13 @@ import path from "path";
 import { GoogleAuth } from "google-auth-library";
 import { ENV } from "../config/env.js";
 
-const useVertex = () =>
+export const useVertex = () =>
   !!ENV.VERTEX_PROJECT_ID && (!!ENV.GOOGLE_CREDENTIALS_JSON || !!ENV.GOOGLE_APPLICATION_CREDENTIALS);
 
 const SCOPES = ["https://www.googleapis.com/auth/cloud-platform"];
 
 let _auth = null;
-const getAccessToken = async () => {
+export const getAccessToken = async () => {
   if (!_auth) {
     if (ENV.GOOGLE_CREDENTIALS_JSON) {
       // Hosted: credentials provided inline as a JSON string env var.
