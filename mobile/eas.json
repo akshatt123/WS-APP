@@ -20,7 +20,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "http://13.127.13.124:5000/api",
         "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dmFzdC1vc3RyaWNoLTU3LmNsZXJrLmFjY291bnRzLmRldiQ",
-        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "your_stripe_publishable_key"
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "your_stripe_publishable_key",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "production": {
