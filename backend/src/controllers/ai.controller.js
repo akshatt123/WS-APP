@@ -1,4 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
 import axios from "axios";
 import crypto from "crypto";
 import { ENV } from "../config/env.js";
@@ -8,35 +7,40 @@ import { TryonCache } from "../models/tryonCache.model.js";
 import { searchProducts } from "../lib/productSearch.js";
 import { fetchImageAsBase64, generateTryOn, tryonConfigured } from "../lib/tryon.js";
 
-const client = ENV.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY }) : null;
-const MODEL = "claude-haiku-4-5-20251001";
+// All text/vision AI runs on Gemini (same key as try-on), so only one Google
+// credential is needed. Override the model via GEMINI_TEXT_MODEL if desired.
+const GEMINI_TEXT_MODEL = ENV.GEMINI_TEXT_MODEL || "gemini-2.5-flash";
 
-// Build image content blocks from base64 strings sent by the app.
-const imageBlocks = (images = []) =>
+// Build Gemini inline-image parts from base64 strings sent by the app.
+const imageParts = (images = []) =>
   images
     .filter(Boolean)
     .slice(0, 5)
-    .map((data) => ({
-      type: "image",
-      source: { type: "base64", media_type: "image/jpeg", data },
-    }));
+    .map((data) => ({ inline_data: { mime_type: "image/jpeg", data } }));
 
-// Ask Claude and parse the JSON object/array it returns.
+// Ask Gemini (forcing JSON output) and parse the object/array it returns.
 async function ask({ system, text, images, maxTokens = 400 }) {
-  const message = await client.messages.create({
-    model: MODEL,
-    max_tokens: maxTokens,
-    system,
-    messages: [{ role: "user", content: [...imageBlocks(images), { type: "text", text }] }],
-  });
-  const raw = message.content.find((b) => b.type === "text")?.text || "";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${ENV.GEMINI_API_KEY}`;
+  const body = {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [...imageParts(images), { text }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      maxOutputTokens: maxTokens,
+      temperature: 0.7,
+      // Disable "thinking" so it doesn't consume the output budget and truncate the JSON.
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  };
+  const { data } = await axios.post(url, body, { timeout: 60000 });
+  const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
   const match = raw.match(/[[{][\s\S]*[\]}]/);
   return match ? JSON.parse(match[0]) : null;
 }
 
 const guard = (res) => {
-  if (!client) {
-    res.status(503).json({ error: "AI is not configured. Set ANTHROPIC_API_KEY on the server." });
+  if (!ENV.GEMINI_API_KEY) {
+    res.status(503).json({ error: "AI is not configured. Set GEMINI_API_KEY on the server." });
     return false;
   }
   return true;
@@ -72,7 +76,16 @@ export async function shopTheLook(req, res) {
   }
 }
 
-// 2) Moodboard → outfit. Analyze 1-5 inspo images, return a vibe + matched grid.
+// 2) Moodboard → outfit. Analyze 1-5 inspo images, return a vibe + matching CLOTHES.
+const MOODBOARD_SYSTEM = `You are a fashion stylist. The user uploads inspiration images for OUTFIT ideas.
+From the image(s), extract the dominant colours and the scene/setting, then describe matching CLOTHING ONLY — never furniture, home decor, kitchenware or interiors.
+Detect the setting (e.g. a beach background => beachwear, an office => formals, festive => ethnic) and the gender of any person shown.
+Return ONLY JSON:
+{"colors":["#hex","#hex"],"palette":["beige","olive"],"setting":"beach|party|wedding|festive|formal|office|casual|street|vacation|sport","gender":"men|women|kids|any","vibe":["boho","minimal"],"search_query":"colour + garment + occasion keywords for CLOTHES only, e.g. 'beige linen beach shirt shorts'"}
+The search_query MUST contain only clothing/garment terms (garment types, colours, occasion). Never include words like home, decor, cushion, bed, kitchen, furniture.`;
+
+const CLOTHING_CATEGORIES = ["Men", "Women", "Kids"];
+
 export async function moodboard(req, res) {
   if (!guard(res)) return;
   try {
@@ -80,19 +93,33 @@ export async function moodboard(req, res) {
     if (!images?.length) return res.status(400).json({ error: "images are required" });
 
     const vibe = await ask({
-      system:
-        'You are a fashion analyst for a premium Indian retail brand. Analyze the moodboard image(s) and return ONLY JSON: {"colors":["#hex"],"occasion":"casual|formal|festive|party|beach|wedding","silhouettes":["fitted","flared"],"style_keywords":["boho","ethnic-fusion"],"season":"summer|winter|all"}',
-      text: "What is the fashion vibe in these images?",
+      system: MOODBOARD_SYSTEM,
+      text: "What clothing colours and vibe match these images? Suggest matching outfits.",
       images,
-      maxTokens: 300,
+      maxTokens: 320,
     });
     if (!vibe) return res.status(502).json({ error: "Could not read the moodboard" });
 
-    const query = [...(vibe.style_keywords || []), ...(vibe.silhouettes || []), vibe.occasion]
-      .filter(Boolean)
-      .join(" ");
-    const products = await searchProducts({ search: query, limit: 30 });
-    res.status(200).json({ vibe, products });
+    const g = (vibe.gender || "any").toLowerCase();
+    const category = g === "men" ? "Men" : g === "women" ? "Women" : g === "kids" ? "Kids" : undefined;
+
+    const query =
+      vibe.search_query ||
+      [...(vibe.palette || []), ...(vibe.vibe || []), vibe.setting].filter(Boolean).join(" ");
+
+    // Search, then keep CLOTHING ONLY (drop Decor) so a person photo never returns homeware.
+    let products = (await searchProducts({ search: query, category, limit: 60 })).filter((p) =>
+      CLOTHING_CATEGORIES.includes(p.category)
+    );
+    // Fallback if the strict query found too little.
+    if (products.length < 6) {
+      const broad = (vibe.palette || []).concat(vibe.setting || "").filter(Boolean).join(" ");
+      products = (await searchProducts({ search: broad || "outfit", category, limit: 60 })).filter((p) =>
+        CLOTHING_CATEGORIES.includes(p.category)
+      );
+    }
+
+    res.status(200).json({ vibe, products: products.slice(0, 40) });
   } catch (error) {
     console.error("moodboard error:", error?.message);
     res.status(500).json({ error: "Could not analyze the moodboard" });

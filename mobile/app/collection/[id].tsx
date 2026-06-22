@@ -15,7 +15,7 @@ export default function CollectionScreen() {
 
   const { data: products = [], isLoading, isError } = useProducts({
     category: collection?.category,
-    search: collection?.search,
+    subcategory: collection?.subcategory,
     limit: 120,
   });
 

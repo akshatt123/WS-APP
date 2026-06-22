@@ -20,10 +20,11 @@ const SEARCH_FIELDS = [
 
 // Relevance (BM25-style term-coverage) search shared by the products list and
 // the AI endpoints. Tolerant to word order, partials, plurals and hyphenation.
-export async function searchProducts({ search, category, subcategory, featured, limit } = {}) {
+export async function searchProducts({ search, category, subcategory, brand, featured, limit } = {}) {
   const baseMatch = { isActive: { $ne: false } };
   if (category) baseMatch.category = category;
   if (subcategory) baseMatch.subcategory = subcategory;
+  if (brand) baseMatch.brandName = brand;
   if (featured !== undefined) baseMatch.isFeatured = featured;
 
   const cappedLimit = Number.isFinite(limit) && limit > 0 ? Math.min(limit, 200) : 0;

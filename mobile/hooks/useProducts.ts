@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 interface ProductFilters {
   category?: string;
   subcategory?: string;
+  brand?: string;
   search?: string;
   featured?: boolean;
   limit?: number;

@@ -1,6 +1,7 @@
 import SafeScreen from "@/components/SafeScreen";
 import SizeChart from "@/components/SizeChart";
 import useCart from "@/hooks/useCart";
+import useCompleteLook from "@/hooks/useCompleteLook";
 import { useProduct } from "@/hooks/useProduct";
 import useWishlist from "@/hooks/useWishlist";
 import { formatPrice } from "@/lib/utils";
@@ -30,6 +31,7 @@ const ProductDetailScreen = () => {
   const { addToCart, isAddingToCart } = useCart();
   const { isInWishlist, toggleWishlist, isAddingToWishlist, isRemovingFromWishlist } =
     useWishlist();
+  const { data: looks = [] } = useCompleteLook(id);
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
@@ -92,7 +94,7 @@ const ProductDetailScreen = () => {
             style={floatBtn}
             onPress={() =>
               Share.share({
-                message: `${product.name} — ${formatPrice(product.price)}\nCheck it out on Gemstore:\n${product.images?.[0] || ""}`,
+                message: `${product.name} — ${formatPrice(product.price)}\nCheck it out on Westside:\n${product.images?.[0] || ""}`,
               }).catch(() => {})
             }
             activeOpacity={0.72}
@@ -294,6 +296,29 @@ const ProductDetailScreen = () => {
             </Text>
           </View>
         </View>
+
+        {/* Complete the Look */}
+        {looks.length > 0 && (
+          <View className="mt-2 pb-4">
+            <Text className="mb-1 px-6 text-text-primary" style={{ fontSize: 17, fontWeight: "700" }}>
+              Complete the Look
+            </Text>
+            <Text className="mb-4 px-6 text-text-tertiary" style={{ fontSize: 12 }}>
+              Pieces that pair well with this
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 14 }}>
+              {looks.map((p) => (
+                <TouchableOpacity key={p._id} activeOpacity={0.85} style={{ width: 140 }} onPress={() => router.push(`/product/${p._id}`)}>
+                  <View className="overflow-hidden rounded-2xl bg-surface" style={{ width: 140, aspectRatio: 0.78 }}>
+                    <Image source={p.images[0]} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+                  </View>
+                  <Text numberOfLines={1} style={{ marginTop: 7, fontSize: 12, color: colors.textPrimary }}>{p.name}</Text>
+                  <Text style={{ marginTop: 2, fontSize: 13, fontWeight: "700", color: colors.textPrimary }}>{formatPrice(p.price)}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
       </ScrollView>
 
       {/* Add to Cart Button */}

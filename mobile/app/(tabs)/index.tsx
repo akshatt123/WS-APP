@@ -5,7 +5,7 @@ import { useTheme } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dimensions,
   NativeScrollEvent,
@@ -43,7 +43,7 @@ const ShopScreen = () => {
         <TouchableOpacity activeOpacity={0.7} className="h-11 w-11 justify-center" onPress={sidebar.open}>
           <Ionicons name="menu-outline" size={28} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={{ fontWeight: "300", fontSize: 22, letterSpacing: 6, color: colors.textPrimary }}>GEMSTORE</Text>
+        <Text style={{ fontWeight: "300", fontSize: 22, letterSpacing: 6, color: colors.textPrimary }}>WESTSIDE</Text>
         <TouchableOpacity activeOpacity={0.7} className="h-11 w-11 items-center justify-center" onPress={() => router.push("/orders")}>
           <Ionicons name="notifications-outline" size={24} color={colors.textPrimary} />
           <View className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-accent-red" />
@@ -104,10 +104,24 @@ function CategorySection({
   colors: ReturnType<typeof useTheme>["colors"];
 }) {
   const [active, setActive] = useState(0);
+  const scrollRef = useRef<ScrollView>(null);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setActive(Math.round(e.nativeEvent.contentOffset.x / SCREEN_W));
   };
+
+  // Auto-advance the carousel every few seconds (loops back to the start).
+  useEffect(() => {
+    if (posters.length <= 1) return;
+    const t = setInterval(() => {
+      setActive((prev) => {
+        const next = (prev + 1) % posters.length;
+        scrollRef.current?.scrollTo({ x: next * SCREEN_W, animated: true });
+        return next;
+      });
+    }, 4000);
+    return () => clearInterval(t);
+  }, [posters.length]);
 
   return (
     <View className="mb-2 mt-4">
@@ -119,6 +133,7 @@ function CategorySection({
       </View>
 
       <ScrollView
+        ref={scrollRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}

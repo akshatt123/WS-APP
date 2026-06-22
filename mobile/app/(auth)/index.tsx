@@ -55,7 +55,7 @@ export default function SignInScreen() {
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} keyboardShouldPersistTaps="handled">
           <View className="mb-8 items-center">
             <Image source={require("@/assets/images/auth-image.png")} style={{ width: 140, height: 140 }} resizeMode="contain" />
-            <Text className="mt-2 text-text-primary" style={{ fontSize: 26, fontWeight: "300", letterSpacing: 6 }}>GEMSTORE</Text>
+            <Text className="mt-2 text-text-primary" style={{ fontSize: 26, fontWeight: "300", letterSpacing: 6 }}>WESTSIDE</Text>
             <Text className="mt-2 text-text-secondary" style={{ fontSize: 14 }}>Welcome back — sign in to continue</Text>
           </View>
 

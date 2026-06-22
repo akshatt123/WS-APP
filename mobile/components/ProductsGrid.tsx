@@ -5,6 +5,7 @@ import { useTheme } from "@/lib/theme";
 import { Product } from "@/types";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -26,20 +27,33 @@ const ProductsGrid = ({ products, isLoading, isError }: ProductsGridProps) => {
   const { isInWishlist, toggleWishlist, isAddingToWishlist, isRemovingFromWishlist } =
     useWishlist();
 
-  const { isAddingToCart, addToCart } = useCart();
+  const { addToCart } = useCart();
+
+  // Track which specific product is busy so only that card shows a spinner —
+  // not every product on the screen.
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [wishId, setWishId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAddingToWishlist && !isRemovingFromWishlist) setWishId(null);
+  }, [isAddingToWishlist, isRemovingFromWishlist]);
 
   const handleAddToCart = (productId: string, productName: string) => {
+    setAddingId(productId);
     addToCart(
       { productId, quantity: 1 },
       {
-        onSuccess: () => {
-          Alert.alert("Success", `${productName} added to cart!`);
-        },
-        onError: (error: any) => {
-          Alert.alert("Error", error?.response?.data?.error || "Failed to add to cart");
-        },
+        onSuccess: () => Alert.alert("Success", `${productName} added to cart!`),
+        onError: (error: any) =>
+          Alert.alert("Error", error?.response?.data?.error || "Failed to add to cart"),
+        onSettled: () => setAddingId(null),
       }
     );
+  };
+
+  const handleToggleWishlist = (productId: string) => {
+    setWishId(productId);
+    toggleWishlist(productId);
   };
 
   const renderProduct = ({ item: product }: { item: Product }) => (
@@ -59,10 +73,10 @@ const ProductsGrid = ({ products, isLoading, isError }: ProductsGridProps) => {
         <TouchableOpacity
           className="absolute right-2.5 top-2.5 h-8 w-8 items-center justify-center rounded-full bg-background/95"
           activeOpacity={0.7}
-          onPress={() => toggleWishlist(product._id)}
-          disabled={isAddingToWishlist || isRemovingFromWishlist}
+          onPress={() => handleToggleWishlist(product._id)}
+          disabled={wishId === product._id}
         >
-          {isAddingToWishlist || isRemovingFromWishlist ? (
+          {wishId === product._id ? (
             <ActivityIndicator size="small" color={colors.textPrimary} />
           ) : (
             <Ionicons
@@ -101,9 +115,9 @@ const ProductsGrid = ({ products, isLoading, isError }: ProductsGridProps) => {
             className="h-7 w-7 items-center justify-center rounded-full bg-primary"
             activeOpacity={0.7}
             onPress={() => handleAddToCart(product._id, product.name)}
-            disabled={isAddingToCart}
+            disabled={addingId === product._id}
           >
-            {isAddingToCart ? (
+            {addingId === product._id ? (
               <ActivityIndicator size="small" color={colors.primaryFg} />
             ) : (
               <Ionicons name="add" size={16} color={colors.primaryFg} />

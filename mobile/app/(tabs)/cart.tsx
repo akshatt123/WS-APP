@@ -36,7 +36,7 @@ const CartScreen = () => {
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
 
-  const cartItems = cart?.items || [];
+  const cartItems = (cart?.items || []).filter((item) => item.product);
   const subtotal = cartTotal;
   const shipping = 10.0;
   const tax = subtotal * 0.08;
@@ -100,7 +100,7 @@ const CartScreen = () => {
 
       const { error: initError } = await initPaymentSheet({
         paymentIntentClientSecret: data.clientSecret,
-        merchantDisplayName: "Gemstore",
+        merchantDisplayName: "Westside",
       });
 
       if (initError) {

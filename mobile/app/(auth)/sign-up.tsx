@@ -86,7 +86,7 @@ export default function SignUpScreen() {
             </>
           ) : (
             <>
-              <Text className="mb-1 text-text-primary" style={{ fontSize: 22, fontWeight: "700" }}>Join Gemstore</Text>
+              <Text className="mb-1 text-text-primary" style={{ fontSize: 22, fontWeight: "700" }}>Join Westside</Text>
               <Text className="mb-6 text-text-secondary" style={{ fontSize: 14 }}>Create an account to start shopping.</Text>
               <AuthInput label="First name" value={firstName} onChangeText={setFirstName} placeholder="Your name" icon="person-outline" autoCapitalize="words" />
               <AuthInput label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" icon="mail-outline" keyboardType="email-address" />

@@ -128,10 +128,10 @@ function SidebarPanel({ translateX, onClose }: { translateX: Animated.Value; onC
           />
           <View className="ml-3 flex-1">
             <Text className="text-text-primary" style={{ fontSize: 16, fontWeight: "700" }} numberOfLines={1}>
-              {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "Gemstore Customer"}
+              {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "Westside Customer"}
             </Text>
             <Text className="mt-0.5 text-text-secondary" style={{ fontSize: 13 }} numberOfLines={1}>
-              {user?.emailAddresses?.[0]?.emailAddress || "customer@gemstore.com"}
+              {user?.emailAddresses?.[0]?.emailAddress || "customer@westside.com"}
             </Text>
           </View>
         </View>

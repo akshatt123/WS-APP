@@ -6,7 +6,7 @@ import { Linking, ScrollView, Text, TouchableOpacity, View } from "react-native"
 
 const CHANNELS = [
   { icon: "chatbubble-ellipses-outline", title: "Live chat", subtitle: "Typically replies in a few minutes", action: () => {} },
-  { icon: "mail-outline", title: "Email us", subtitle: "support@gemstore.com", action: () => Linking.openURL("mailto:support@gemstore.com") },
+  { icon: "mail-outline", title: "Email us", subtitle: "support@westside.com", action: () => Linking.openURL("mailto:support@westside.com") },
   { icon: "call-outline", title: "Call us", subtitle: "+91 90670 64957", action: () => Linking.openURL("tel:+919067064957") },
   { icon: "logo-whatsapp", title: "WhatsApp", subtitle: "Chat on WhatsApp", action: () => Linking.openURL("https://wa.me/919067064957") },
 ] as const;

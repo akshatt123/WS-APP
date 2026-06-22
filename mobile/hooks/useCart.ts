@@ -50,10 +50,15 @@ const useCart = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["cart"] }),
   });
 
-  const cartTotal =
-    cart?.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) ?? 0;
+  // Ignore items whose product no longer exists (e.g. after a catalog refresh).
+  const validItems = cart?.items?.filter((item) => item.product) ?? [];
 
-  const cartItemCount = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  const cartTotal = validItems.reduce(
+    (sum, item) => sum + item.product.price * item.quantity,
+    0
+  );
+
+  const cartItemCount = validItems.reduce((sum, item) => sum + item.quantity, 0);
 
   return {
     cart,

@@ -24,7 +24,7 @@ import {
 } from "react-native";
 
 type LookItem = { item: string; query: string; products: Product[] };
-type Vibe = { colors?: string[]; occasion?: string; silhouettes?: string[]; style_keywords?: string[]; season?: string };
+type Vibe = { colors?: string[]; palette?: string[]; setting?: string; gender?: string; vibe?: string[] };
 
 export default function SearchScreen() {
   const { colors } = useTheme();
@@ -193,7 +193,7 @@ export default function SearchScreen() {
               {(moodboard.vibe.colors || []).map((c) => (
                 <View key={c} style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c, borderWidth: 1, borderColor: colors.border }} />
               ))}
-              {[moodboard.vibe.occasion, moodboard.vibe.season, ...(moodboard.vibe.style_keywords || [])].filter(Boolean).map((k) => (
+              {[moodboard.vibe.setting, ...(moodboard.vibe.palette || []), ...(moodboard.vibe.vibe || [])].filter(Boolean).map((k) => (
                 <View key={k} className="rounded-full bg-surface px-3 py-1"><Text style={{ fontSize: 12, color: colors.textSecondary }}>{k}</Text></View>
               ))}
             </View>

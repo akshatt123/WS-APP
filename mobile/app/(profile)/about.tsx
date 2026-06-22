@@ -5,10 +5,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { Linking, ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 const LINKS = [
-  { icon: "globe-outline", title: "Website", url: "https://gemstore.com" },
+  { icon: "globe-outline", title: "Website", url: "https://westside.com" },
   { icon: "logo-instagram", title: "Instagram", url: "https://instagram.com" },
-  { icon: "document-text-outline", title: "Terms of Service", url: "https://gemstore.com/terms" },
-  { icon: "shield-checkmark-outline", title: "Privacy Policy", url: "https://gemstore.com/privacy" },
+  { icon: "document-text-outline", title: "Terms of Service", url: "https://westside.com/terms" },
+  { icon: "shield-checkmark-outline", title: "Privacy Policy", url: "https://westside.com/privacy" },
 ] as const;
 
 export default function AboutScreen() {
@@ -22,7 +22,7 @@ export default function AboutScreen() {
             <Ionicons name="diamond-outline" size={36} color={colors.primaryFg} />
           </View>
           <Text className="mt-4 text-text-primary" style={{ fontSize: 24, fontWeight: "300", letterSpacing: 6 }}>
-            GEMSTORE
+            WESTSIDE
           </Text>
           <Text className="mt-1 text-text-tertiary" style={{ fontSize: 13 }}>
             Version 1.0.0
@@ -31,7 +31,7 @@ export default function AboutScreen() {
 
         <View className="px-5">
           <Text className="text-text-secondary" style={{ fontSize: 15, lineHeight: 23, textAlign: "center" }}>
-            Gemstore brings you a curated edit of fashion for women, men and kids — premium quality,
+            Westside brings you a curated edit of fashion for women, men and kids — premium quality,
             timeless design, and a shopping experience built to feel effortless.
           </Text>
 
@@ -54,7 +54,7 @@ export default function AboutScreen() {
           </View>
 
           <Text className="mt-10 text-center text-text-tertiary" style={{ fontSize: 12 }}>
-            Made with care · © 2026 Gemstore
+            Made with care · © 2026 Westside
           </Text>
         </View>
       </ScrollView>

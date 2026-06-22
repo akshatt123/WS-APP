@@ -14,7 +14,8 @@ const useWishlist = () => {
     queryKey: ["wishlist"],
     queryFn: async () => {
       const { data } = await api.get<{ wishlist: Product[] }>("/users/wishlist");
-      return data.wishlist;
+      // Drop entries whose product was removed (e.g. after a catalog refresh).
+      return (data.wishlist || []).filter(Boolean);
     },
   });
 

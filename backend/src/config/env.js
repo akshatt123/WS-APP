@@ -22,6 +22,7 @@ export const ENV = {
   VTON_PROVIDER: process.env.VTON_PROVIDER || "nano-banana",
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GEMINI_IMAGE_MODEL: process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image",
+  GEMINI_TEXT_MODEL: process.env.GEMINI_TEXT_MODEL || "gemini-2.5-flash",
   FASHN_API_KEY: process.env.FASHN_API_KEY,
   // Vertex AI (service-account) for paid image generation — used by try-on when set.
   VERTEX_PROJECT_ID: process.env.VERTEX_PROJECT_ID,

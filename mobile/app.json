@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "WestSide",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -47,6 +47,14 @@
           "url": "https://sentry.io/",
           "project": "ecommerce-tut",
           "organization": "codesistency-gs"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
         }
       ]
     ],

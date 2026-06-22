@@ -1,5 +1,6 @@
 import SafeScreen from "@/components/SafeScreen";
 import { useSidebar } from "@/components/Sidebar";
+import useBrands from "@/hooks/useBrands";
 import useProductCategories from "@/hooks/useProductCategories";
 import { getCategoryImage, getSubcategoryImage, getSubcategoryLabel, subcategoryRank } from "@/lib/subcategoryImages";
 import { useTheme } from "@/lib/theme";
@@ -13,7 +14,7 @@ import { ActivityIndicator, Dimensions, ScrollView, Text, TouchableOpacity, View
 const { width: SCREEN_W } = Dimensions.get("window");
 const CARD_W = (SCREEN_W - 40 - 14) / 2;
 
-const ORDER = ["Women", "Men", "Kids"];
+const ORDER = ["Men", "Women", "Kids", "Decor"];
 const orderIndex = (name: string) => {
   const i = ORDER.indexOf(name);
   return i === -1 ? ORDER.length : i;
@@ -23,6 +24,7 @@ export default function CategoriesScreen() {
   const { colors } = useTheme();
   const sidebar = useSidebar();
   const { data: categories = [], isLoading } = useProductCategories();
+  const { data: brands = [] } = useBrands();
 
   const ordered = useMemo(
     () => [...categories].sort((a, b) => orderIndex(a.name) - orderIndex(b.name)),
@@ -120,6 +122,39 @@ export default function CategoriesScreen() {
               </View>
             </View>
           ))}
+
+          {/* Shop by Brands */}
+          {brands.length > 0 && (
+            <View className="mt-9 px-5">
+              <Text className="mb-1 text-text-primary" style={{ fontSize: 22, fontWeight: "700" }}>
+                Shop by Brands
+              </Text>
+              <Text className="mb-4 text-text-tertiary" style={{ fontSize: 13 }}>
+                {brands.length} brands
+              </Text>
+              <View className="flex-row flex-wrap" style={{ gap: 14 }}>
+                {brands.map((b) => (
+                  <TouchableOpacity
+                    key={b.name}
+                    activeOpacity={0.88}
+                    onPress={() => router.push({ pathname: "/listing", params: { title: b.name, brand: b.name } })}
+                    style={{ width: CARD_W }}
+                  >
+                    <View className="overflow-hidden rounded-2xl bg-surface" style={{ width: "100%", aspectRatio: 1.2 }}>
+                      <Image source={b.image} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+                      <View className="absolute inset-0" style={{ backgroundColor: "rgba(0,0,0,0.35)" }} />
+                      <View className="absolute inset-0 items-center justify-center px-2">
+                        <Text style={{ color: "#fff", fontSize: 15, fontWeight: "800", textAlign: "center" }} numberOfLines={2}>
+                          {b.name}
+                        </Text>
+                        <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 11, marginTop: 2 }}>{b.count} items</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
         </ScrollView>
       )}
     </SafeScreen>

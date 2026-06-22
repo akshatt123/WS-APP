@@ -8,16 +8,18 @@ import { ScrollView, Text, View } from "react-native";
 
 export default function ListingScreen() {
   const { colors } = useTheme();
-  const { title, category, subcategory, search } = useLocalSearchParams<{
+  const { title, category, subcategory, brand, search } = useLocalSearchParams<{
     title?: string;
     category?: string;
     subcategory?: string;
+    brand?: string;
     search?: string;
   }>();
 
   const { data: products = [], isLoading, isError } = useProducts({
     category: category || undefined,
     subcategory: subcategory || undefined,
+    brand: brand || undefined,
     search: search || undefined,
     limit: 150,
   });

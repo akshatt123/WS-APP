@@ -1,0 +1,18 @@
+{
+  "apps": [
+    {
+      "name": "westside-api",
+      "script": "src/server.js",
+      "cwd": "./",
+      "instances": 1,
+      "exec_mode": "fork",
+      "autorestart": true,
+      "max_restarts": 10,
+      "watch": false,
+      "env": {
+        "NODE_ENV": "production",
+        "PORT": "5000"
+      }
+    }
+  ]
+}
