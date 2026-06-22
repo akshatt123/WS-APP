@@ -7,12 +7,21 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://13.127.13.124:5000/api",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_dmFzdC1vc3RyaWNoLTU3LmNsZXJrLmFjY291bnRzLmRldiQ",
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "your_stripe_publishable_key"
+      }
     },
     "production": {
       "channel": "production",

@@ -3,7 +3,7 @@ import axios from "axios";
 import { useEffect } from "react";
 
 // Using the computer's local network IP to support both physical devices and emulators
-const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://10.64.19.59:5000/api";
+const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://13.127.13.124:5000/api";
 
 // prod url will work in your physical device
 // const API_URL = "https://expo-ecommerce-th4ln.sevalla.app/api"
