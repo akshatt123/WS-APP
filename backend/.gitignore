@@ -1,1 +1,4 @@
 gcp-credentials.json
+
+backend/_*.mjs
+backend/_cols.txt
