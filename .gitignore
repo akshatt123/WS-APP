@@ -3,3 +3,5 @@ node_modules
 scraped_products.csv
 scraped_products_with_subcategories.csv
 figma/
+mobile/o.log
+mobile/e.log
