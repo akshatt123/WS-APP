@@ -14,16 +14,17 @@ export default function useTryOnPhoto() {
   const [consented, setConsented] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [p, c] = await Promise.all([AsyncStorage.getItem(PHOTO_KEY), AsyncStorage.getItem(CONSENT_KEY)]);
-        if (p) setPhoto(JSON.parse(p));
-        setConsented(c === "1");
-      } catch {}
-      setLoading(false);
-    })();
+  const reload = useCallback(async () => {
+    try {
+      const [p, c] = await Promise.all([AsyncStorage.getItem(PHOTO_KEY), AsyncStorage.getItem(CONSENT_KEY)]);
+      setPhoto(p ? JSON.parse(p) : null);
+      setConsented(c === "1");
+    } catch {}
   }, []);
+
+  useEffect(() => {
+    reload().finally(() => setLoading(false));
+  }, [reload]);
 
   const savePhoto = useCallback(async (next: TryOnPhoto) => {
     setPhoto(next);
@@ -40,5 +41,5 @@ export default function useTryOnPhoto() {
     await AsyncStorage.setItem(CONSENT_KEY, "1").catch(() => {});
   }, []);
 
-  return { photo, consented, loading, savePhoto, clearPhoto, giveConsent };
+  return { photo, consented, loading, savePhoto, clearPhoto, giveConsent, reload };
 }

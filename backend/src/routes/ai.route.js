@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { moodboard, shopTheLook, stylist, transcribe, tryon } from "../controllers/ai.controller.js";
+import { avatar, moodboard, shopTheLook, stylist, transcribe, tryon } from "../controllers/ai.controller.js";
 
 const router = Router();
 
@@ -8,5 +8,6 @@ router.post("/moodboard", moodboard);
 router.post("/stylist", stylist);
 router.post("/tryon", tryon);
 router.post("/transcribe", transcribe);
+router.post("/avatar", avatar);
 
 export default router;

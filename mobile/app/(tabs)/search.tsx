@@ -23,7 +23,7 @@ import {
   View,
 } from "react-native";
 
-type LookItem = { item: string; query: string; products: Product[] };
+type Look = { item: string; description: string; products: Product[] };
 type Vibe = { colors?: string[]; palette?: string[]; setting?: string; gender?: string; vibe?: string[] };
 
 export default function SearchScreen() {
@@ -34,7 +34,7 @@ export default function SearchScreen() {
 
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [look, setLook] = useState<LookItem[] | null>(null);
+  const [look, setLook] = useState<Look | null>(null);
   const [moodboard, setMoodboard] = useState<{ vibe: Vibe; products: Product[] } | null>(null);
   const [aiLoading, setAiLoading] = useState<null | "look" | "moodboard">(null);
 
@@ -67,7 +67,7 @@ export default function SearchScreen() {
     setAiLoading("look");
     try {
       const { data } = await api.post("/ai/shop-the-look", { image: base64 });
-      setLook(data.results || []);
+      setLook(data);
     } catch (e: any) {
       Alert.alert("Couldn't analyze", e?.response?.data?.error || "Try another photo.");
     } finally {
@@ -166,24 +166,20 @@ export default function SearchScreen() {
         </View>
       ) : look ? (
         <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
-          <Text className="px-5 pb-3 pt-2 text-text-primary" style={{ fontSize: 18, fontWeight: "700" }}>Shop the Look</Text>
-          {look.length === 0 && <Text className="px-5 text-text-secondary">No items detected. Try a clearer full-body photo.</Text>}
-          {look.map((g, i) => (
-            <View key={i} className="mb-5">
-              <Text className="mb-2 px-5 text-text-secondary" style={{ fontSize: 13 }}>
-                Item detected: <Text style={{ fontWeight: "700", color: colors.textPrimary }}>{g.item}</Text> → closest matches
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
-                {g.products.map((p) => (
-                  <TouchableOpacity key={p._id} activeOpacity={0.85} style={{ width: 130 }} onPress={() => router.push(`/product/${p._id}`)}>
-                    <Image source={p.images[0]} style={{ width: 130, height: 165, borderRadius: 12, backgroundColor: colors.surface }} contentFit="cover" />
-                    <Text numberOfLines={1} style={{ marginTop: 6, fontSize: 12, color: colors.textPrimary }}>{p.name}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.textPrimary }}>{formatPrice(p.price)}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+          <View className="px-5 pb-3 pt-2">
+            <Text className="text-text-primary" style={{ fontSize: 18, fontWeight: "700" }}>Top 5 matches</Text>
+            <Text className="mt-1 text-text-secondary" style={{ fontSize: 13 }}>
+              Detected: <Text style={{ fontWeight: "700", color: colors.textPrimary }}>{look.item}</Text>
+              {look.description ? ` — ${look.description}` : ""}
+            </Text>
+          </View>
+          {look.products.length === 0 ? (
+            <Text className="px-5 text-text-secondary">No close matches found. Try a clearer photo of one garment.</Text>
+          ) : (
+            <View className="px-5">
+              <ProductsGrid products={look.products} isLoading={false} isError={false} />
             </View>
-          ))}
+          )}
         </ScrollView>
       ) : moodboard ? (
         <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>

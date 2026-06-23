@@ -59,43 +59,39 @@ const extractImage = (data) => {
   return imgPart?.inline_data?.data || imgPart?.inlineData?.data;
 };
 
-// --- Provider: Nano Banana (Gemini 2.5 Flash Image) ---
-async function nanoBanana(personB64, garmentB64, category) {
-  const body = {
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { text: prompt(category) },
-          { inlineData: { mimeType: "image/jpeg", data: personB64 } },
-          { inlineData: { mimeType: "image/jpeg", data: garmentB64 } },
-        ],
-      },
-    ],
-  };
-
-  // Preferred: Vertex AI via service account (paid tier → image generation allowed).
+// Send parts to the Gemini image model (Vertex preferred, AI Studio fallback).
+async function callImageModel(parts) {
+  const body = { contents: [{ role: "user", parts }] };
   if (useVertex()) {
     const token = await getAccessToken();
     const loc = ENV.VERTEX_LOCATION;
     const host = loc === "global" ? "aiplatform.googleapis.com" : `${loc}-aiplatform.googleapis.com`;
     const url = `https://${host}/v1/projects/${ENV.VERTEX_PROJECT_ID}/locations/${loc}/publishers/google/models/${ENV.GEMINI_IMAGE_MODEL}:generateContent`;
-    const { data } = await axios.post(url, body, {
-      headers: { Authorization: `Bearer ${token}` },
-      timeout: 90000,
-    });
+    const { data } = await axios.post(url, body, { headers: { Authorization: `Bearer ${token}` }, timeout: 90000 });
     const out = extractImage(data);
     if (!out) throw new Error("Vertex returned no image");
     return out;
   }
-
-  // Fallback: AI Studio API key (image gen needs a paid tier here).
   if (!ENV.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not set");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${ENV.GEMINI_IMAGE_MODEL}:generateContent?key=${ENV.GEMINI_API_KEY}`;
   const { data } = await axios.post(url, body, { timeout: 90000 });
   const out = extractImage(data);
   if (!out) throw new Error("Gemini returned no image");
   return out;
+}
+
+// --- Provider: Nano Banana (Gemini 2.5 Flash Image) ---
+async function nanoBanana(personB64, garmentB64, category) {
+  return callImageModel([
+    { text: prompt(category) },
+    { inlineData: { mimeType: "image/jpeg", data: personB64 } },
+    { inlineData: { mimeType: "image/jpeg", data: garmentB64 } },
+  ]);
+}
+
+// Text-to-image — used to generate a customised avatar (no input photo).
+export async function generateImageFromPrompt(promptText) {
+  return callImageModel([{ text: promptText }]);
 }
 
 // --- Provider: FASHN AI (dedicated VTON) ---

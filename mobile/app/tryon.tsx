@@ -11,8 +11,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as ScreenCapture from "expo-screen-capture";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Dimensions, FlatList, Text, TouchableOpacity, View } from "react-native";
 
 const { width: SCREEN_W } = Dimensions.get("window");
@@ -21,8 +21,12 @@ export default function TryOnScreen() {
   const { colors } = useTheme();
   const api = useApi();
   const { category, subcategory, id } = useLocalSearchParams<{ category?: string; subcategory?: string; id?: string }>();
-  const { photo, consented, loading, savePhoto, clearPhoto, giveConsent } = useTryOnPhoto();
+  const { photo, consented, loading, savePhoto, clearPhoto, giveConsent, reload } = useTryOnPhoto();
   const { addToCart, isAddingToCart } = useCart();
+
+  // Re-read the saved photo/avatar whenever the screen regains focus (e.g. after
+  // building an avatar), so a freshly created avatar is picked up.
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   // Block screen capture while on the Try-On screen (Android: screenshots are
   // blocked/blanked; iOS: screen recording blocked). On iOS screenshots can't be
@@ -139,6 +143,10 @@ export default function TryOnScreen() {
           <TouchableOpacity onPress={() => { giveConsent(); choosePhoto(); }} activeOpacity={0.88} className="mt-7 h-[54px] items-center justify-center rounded-2xl bg-primary">
             <Text style={{ fontSize: 14, fontWeight: "700", letterSpacing: 1, color: colors.primaryFg }}>AGREE & ADD PHOTO</Text>
           </TouchableOpacity>
+          <TouchableOpacity onPress={() => { giveConsent(); router.push("/avatar"); }} activeOpacity={0.85} className="mt-3 h-[54px] flex-row items-center justify-center rounded-2xl border border-border">
+            <Ionicons name="person-circle-outline" size={19} color={colors.textPrimary} />
+            <Text className="ml-2 text-text-primary" style={{ fontSize: 14, fontWeight: "700" }}>Build an avatar instead</Text>
+          </TouchableOpacity>
         </View>
       </SafeScreen>
     );
@@ -150,10 +158,14 @@ export default function TryOnScreen() {
         <SimpleHeader title="Virtual Try-On" />
         <View className="flex-1 items-center justify-center px-7">
           <Ionicons name="camera-outline" size={48} color={colors.textTertiary} />
-          <Text className="mt-4 text-text-primary" style={{ fontSize: 18, fontWeight: "600" }}>Add your photo</Text>
-          <Text className="mt-2 text-center text-text-secondary" style={{ fontSize: 14 }}>A clear, front-facing full-body photo works best.</Text>
+          <Text className="mt-4 text-text-primary" style={{ fontSize: 18, fontWeight: "600" }}>Add your photo or avatar</Text>
+          <Text className="mt-2 text-center text-text-secondary" style={{ fontSize: 14 }}>A clear, front-facing full-body photo works best — or build a custom avatar.</Text>
           <TouchableOpacity onPress={choosePhoto} activeOpacity={0.88} className="mt-6 rounded-2xl bg-primary px-8 py-3.5">
             <Text style={{ color: colors.primaryFg, fontSize: 14, fontWeight: "700" }}>Choose photo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push("/avatar")} activeOpacity={0.85} className="mt-3 flex-row items-center rounded-2xl border border-border px-8 py-3.5">
+            <Ionicons name="person-circle-outline" size={18} color={colors.textPrimary} />
+            <Text className="ml-2 text-text-primary" style={{ fontSize: 14, fontWeight: "700" }}>Build an avatar</Text>
           </TouchableOpacity>
         </View>
       </SafeScreen>
@@ -177,7 +189,7 @@ export default function TryOnScreen() {
       <View className="flex-row items-center justify-between px-5 pb-2 pt-2">
         <TouchableOpacity onPress={() => router.back()} className="h-10 w-10 items-center justify-center"><Ionicons name="chevron-back" size={24} color={colors.textPrimary} /></TouchableOpacity>
         <Text className="text-text-primary" style={{ fontSize: 16, fontWeight: "600", letterSpacing: 1 }}>VIRTUAL TRY-ON</Text>
-        <TouchableOpacity onPress={() => Alert.alert("Your photo", undefined, [{ text: "Change photo", onPress: choosePhoto }, { text: "Remove photo", style: "destructive", onPress: removePhoto }, { text: "Cancel", style: "cancel" }])} className="h-10 w-10 items-center justify-center">
+        <TouchableOpacity onPress={() => Alert.alert("Your photo", undefined, [{ text: "Change photo", onPress: choosePhoto }, { text: "Build an avatar", onPress: () => router.push("/avatar") }, { text: "Remove photo", style: "destructive", onPress: removePhoto }, { text: "Cancel", style: "cancel" }])} className="h-10 w-10 items-center justify-center">
           <Image source={{ uri: photo.uri }} style={{ width: 30, height: 30, borderRadius: 15 }} contentFit="cover" />
         </TouchableOpacity>
       </View>

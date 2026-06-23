@@ -5,7 +5,7 @@ import cloudinary from "../config/cloudinary.js";
 import { Product } from "../models/product.model.js";
 import { TryonCache } from "../models/tryonCache.model.js";
 import { searchProducts } from "../lib/productSearch.js";
-import { fetchImageAsBase64, generateTryOn, getAccessToken, tryonConfigured, useVertex } from "../lib/tryon.js";
+import { fetchImageAsBase64, generateImageFromPrompt, generateTryOn, getAccessToken, tryonConfigured, useVertex } from "../lib/tryon.js";
 
 // Text/vision AI runs on Gemini. Prefer Vertex AI (billed project, high quota)
 // when a service account is configured; fall back to the AI-Studio key.
@@ -64,23 +64,37 @@ export async function shopTheLook(req, res) {
     const { image } = req.body;
     if (!image) return res.status(400).json({ error: "image is required" });
 
-    const detected = await ask({
+    // Fully decode the photo: identify the MAIN garment and describe it precisely.
+    const a = await ask({
       system:
-        'Identify wearable garments/accessories in the photo. Return ONLY a JSON array, max 5 items: [{"item":"Blazer","query":"navy tailored blazer"}]. query = 2-4 keywords to search a fashion catalog.',
-      text: "What clothing items are in this image?",
+        'You are a visual fashion search engine. Look at the photo and focus on the single MAIN clothing item/outfit a person is wearing. ' +
+        'Describe it precisely. Return ONLY JSON: ' +
+        '{"item":"Blazer","description":"navy single-breasted tailored blazer","gender":"men|women|kids|any","search_query":"colour + garment type + style keywords to find similar products"}. ' +
+        'search_query must be clothing terms only (colour, garment, style) — never home/decor.',
+      text: "Identify and describe the main clothing item, and give keywords to find similar products.",
       images: [image],
-      maxTokens: 300,
+      maxTokens: 220,
     });
+    if (!a) return res.status(502).json({ error: "Could not read the image" });
 
-    const items = Array.isArray(detected) ? detected : [];
-    const results = await Promise.all(
-      items.map(async (it) => ({
-        item: it.item,
-        query: it.query,
-        products: await searchProducts({ search: it.query, limit: 6 }),
-      }))
+    const g = (a.gender || "any").toLowerCase();
+    const category = g === "men" ? "Men" : g === "women" ? "Women" : g === "kids" ? "Kids" : undefined;
+
+    // Match against the catalog, clothing only, and return the TOP 5.
+    let products = (await searchProducts({ search: a.search_query || a.description || a.item, category, limit: 30 })).filter(
+      (p) => CLOTHING_CATEGORIES.includes(p.category)
     );
-    res.status(200).json({ results: results.filter((r) => r.products?.length) });
+    if (products.length < 3) {
+      products = (await searchProducts({ search: a.item || a.search_query, limit: 30 })).filter((p) =>
+        CLOTHING_CATEGORIES.includes(p.category)
+      );
+    }
+
+    res.status(200).json({
+      item: a.item || "Item",
+      description: a.description || "",
+      products: products.slice(0, 5),
+    });
   } catch (error) {
     console.error("shopTheLook error:", error?.message);
     res.status(500).json({ error: "Could not analyze the image" });
@@ -252,5 +266,37 @@ export async function tryon(req, res) {
       });
     }
     res.status(500).json({ error: "Could not generate the try-on. Try a clearer full-body photo." });
+  }
+}
+
+// 5) Avatar — generate a customised photorealistic person to try clothes on.
+const AV = (v, d) => (v && String(v).trim() ? String(v).trim() : d);
+
+export async function avatar(req, res) {
+  if (!tryonConfigured()) {
+    return res.status(503).json({ error: "Avatar needs GEMINI/Vertex image generation configured on the server." });
+  }
+  try {
+    const a = req.body?.attributes || {};
+    const gender = AV(a.gender, "person");
+    const promptText =
+      `Generate ONE photorealistic full-body image of a ${AV(a.body, "average")}-build ${gender} fashion model avatar, ` +
+      `standing straight and front-facing, head to feet fully visible, on a plain light-grey studio background. ` +
+      `Appearance: ${AV(a.skinTone, "medium")} skin tone, ${AV(a.faceShape, "oval")} face shape, ` +
+      `${AV(a.hairStyle, "short")} ${AV(a.hairColor, "black")} hair, ${AV(a.eyeColor, "brown")} eyes, ` +
+      `${AV(a.noseType, "medium")} nose, ${AV(a.lipsType, "medium")} lips. ` +
+      `The avatar wears a plain fitted white t-shirt and plain grey shorts so clothes can be tried on later. ` +
+      `Realistic skin and hair, soft natural studio lighting, neutral expression. Output only the image.`;
+
+    const image = await generateImageFromPrompt(promptText);
+    res.status(200).json({ image }); // base64 (no prefix)
+  } catch (error) {
+    const status = error?.response?.status;
+    const detail = (error?.response?.data?.error?.message || error?.message || "").toLowerCase();
+    console.error("avatar error:", detail);
+    if (status === 429 || detail.includes("quota") || detail.includes("billing")) {
+      return res.status(402).json({ error: "Avatar generation needs billing enabled on the AI project." });
+    }
+    res.status(500).json({ error: "Could not generate the avatar. Please try again." });
   }
 }
